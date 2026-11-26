@@ -183,6 +183,19 @@ fn mark_and_recompress_with_threshold() {
 }
 
 #[test]
+fn mark_and_recompress_with_page_budget() {
+    let mut mock = MockContext::new();
+    mock.zram.expect_recompress().with(eq("type=huge max_pages=7")).once().returning(|_| Ok(()));
+    let params = Params {
+        huge_idle: false, idle: false, threshold_bytes: 0, max_pages: 7, ..Default::default()
+    };
+    ZramRecompression::new().mark_and_recompress::<MockSysfsZramApi, MockMeminfoApi>(
+        &mock.zram, &params, &SuspendHistory::new(), &TrackedIdleMarker::<MockSysfsZramApi>::new(),
+        TimeApiImpl::get_boot_time(),
+    ).unwrap();
+}
+
+#[test]
 fn mark_and_recompress_before_backoff() {
     let mut mock = MockContext::new();
     mock.zram.expect_recompress().returning(|_| Ok(()));

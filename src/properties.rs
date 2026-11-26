@@ -203,6 +203,8 @@ define_flag_enum! {
             /// Minimum size in bytes of a compresed page in zram to be
             /// eligible for recompression.
             ZramRecompressionThresholdBytes => "zram.recompression.threshold_bytes",
+            /// Maximum number of eligible pages attempted per recompression mode.
+            ZramRecompressionMaxPages => "zram.recompression.max_pages",
         }
     }
 }

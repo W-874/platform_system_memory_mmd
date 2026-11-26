@@ -658,6 +658,7 @@ fn load_zram_recompression_params(
             params.huge = PerDeviceBoolProp::ZramRecompressionHugeEnabled.get(idx, params.huge);
             params.threshold_bytes =
                 PerDeviceU64Prop::ZramRecompressionThresholdBytes.get(idx, params.threshold_bytes);
+            params.max_pages = PerDeviceU64Prop::ZramRecompressionMaxPages.get(idx, params.max_pages);
             Some(params)
         })
         .collect()

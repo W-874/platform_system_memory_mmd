@@ -120,6 +120,10 @@ using below system properties:
     property. Default = `14400` (4 hours).
 *   `mmd.zram.recompression.threshold_bytes`: the minimum size in bytes of ZRAM
     pages to be considered for recompression. Default = `1024` (1 KiB).
+*   `mmd.zram.recompression.max_pages`: maximum eligible pages to try per
+    device and enabled mode in one maintenance pass. Default = `0` (do not
+    send a limit). Set only with kernel support for the `max_pages` option.
+    This limits compression attempts, not slots scanned or elapsed time.
 *   `mmd.zram.recompression.huge.enabled`: whether to enable HUGE page
     recompression. Default = `true`.
 *   `mmd.zram.recompression.idle.enabled`:`whether to enable IDLE page
@@ -142,6 +146,7 @@ properties are:
 *    `mmd.zram.recompression.idle.enabled`
 *    `mmd.zram.recompression.huge.enabled`
 *    `mmd.zram.recompression.threshold_bytes`
+*    `mmd.zram.recompression.max_pages`
 *    `mmd.zram.recompression.algorithm`
 *    `mmd.zram.writeback.device_size`
 *    `mmd.zram.writeback.huge_idle.enabled`

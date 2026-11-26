@@ -98,6 +98,8 @@ pub struct Params {
     pub huge: bool,
     /// The minimum size in bytes of zram pages to be considered for recompression.
     pub threshold_bytes: u64,
+    /// Maximum eligible pages to attempt per sysfs trigger (zero omits the limit).
+    pub max_pages: u64,
 }
 
 impl Default for Params {
@@ -114,6 +116,7 @@ impl Default for Params {
             huge: true,
             // 1 KiB
             threshold_bytes: 1024,
+            max_pages: 0,
         }
     }
 }
@@ -215,11 +218,14 @@ impl ZramRecompression {
             Mode::Huge => "huge",
         };
 
-        let trigger = if params.threshold_bytes > 0 {
-            format!("type={} threshold={}", mode, params.threshold_bytes)
-        } else {
-            format!("type={mode}")
-        };
+        use std::fmt::Write;
+        let mut trigger = format!("type={mode}");
+        if params.threshold_bytes > 0 {
+            write!(trigger, " threshold={}", params.threshold_bytes).unwrap();
+        }
+        if params.max_pages > 0 {
+            write!(trigger, " max_pages={}", params.max_pages).unwrap();
+        }
 
         zram.recompress(&trigger).map_err(Error::Recompress)?;
 
