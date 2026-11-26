@@ -42,6 +42,7 @@ use mmd::zram::idle::IdleMarker;
 use mmd::zram::per_process_ioctls::PerProcessIoctls;
 use mmd::zram::recompression::Error as ZramRecompressionError;
 use mmd::zram::recompression::ZramRecompression;
+use mmd::zram::writeback::is_zram_compressed_writeback_active;
 use mmd::zram::writeback::Error as ZramWritebackError;
 use mmd::zram::writeback::PerProcessWbState;
 use mmd::zram::writeback::ZramWriteback;
@@ -189,35 +190,32 @@ impl<Z: SysfsZramApi + 'static, T: TimeApi + 'static> MmdService<Z, T> {
                 cvar: Condvar::new(),
                 high_prio_signal: AtomicBool::new(false),
             });
-            let per_process_ioctls: Option<Vec<_>> = ctx
-                .zram_devices
-                .iter()
-                .map(|zram| match PerProcessIoctls::try_new(zram.idx()) {
-                    Ok(per_process_ioctls) => per_process_ioctls,
-                    Err(err) => {
-                        warn!("Failed to initialize per-process ioctls {:?}", err);
-                        None
-                    }
-                })
-                .collect();
+            // Version discovery is independent of the backing device. Both per-process
+            // operations need backing storage, and their callers assume compressed I/O.
+            let per_process_ioctls: Option<Vec<_>> = if ctx.zram_writeback.is_some()
+                && ctx.zram_devices.iter().all(is_zram_compressed_writeback_active)
+            {
+                ctx.zram_devices
+                    .iter()
+                    .map(|zram| match PerProcessIoctls::try_new(zram.idx()) {
+                        Ok(ioctls) => ioctls,
+                        Err(err) => {
+                            warn!("Failed to initialize per-process ioctls {:?}", err);
+                            None
+                        }
+                    })
+                    .collect()
+            } else {
+                None
+            };
             let supports_process_memory_ops = per_process_ioctls.is_some();
-
-            // Performance characteristics of per-process writeback and prefetch
-            // are generally worse when compressed writeback is disabled (higher
-            // CPU usage for writeback, higher memory cost for unaccessed memory
-            // for prefetch). Current users of the API assume the lower cost of
-            // compressed writeback, so don't advertise per-process writeback
-            // when compressed writeback isn't enabled.
-            let compressed_writeback_enabled = ctx.zram_devices.iter().all(|zram| {
-                zram.read_compressed_writeback().unwrap_or("0".to_string()).trim() == "1"
-            });
 
             // Spawn and detach a worker thread. The service will live for the
             // duration of the process, so joining isn't necessary.
             let work_queue_clone = work_queue.clone();
             let _ = thread::spawn(|| do_work(ctx_ref, work_queue_clone, per_process_ioctls));
 
-            (Some(work_queue), supports_process_memory_ops && compressed_writeback_enabled)
+            (Some(work_queue), supports_process_memory_ops)
         } else {
             (None, false)
         };

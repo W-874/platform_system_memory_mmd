@@ -177,6 +177,11 @@ pages and skip writeback until writeback idle duration has passed at the step 3.
 mmd ZRAM maintenance is only guaranteed to work with the ZRAM device set up by
 `mmd --setup-zram`.
 
+Per-process writeback and prefetch require configured backing storage, compressed
+writeback, and the supported ioctl version on each managed ZRAM device. An ioctl
+version response alone does not make either operation available. Idle recompression
+does not require backing storage.
+
 ### Existing ZRAM setup deprecation
 
 While swapon_all is still available to set up ZRAM and disk-based swap space,

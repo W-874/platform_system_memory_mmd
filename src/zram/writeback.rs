@@ -124,6 +124,12 @@ pub fn get_zram_writeback_status<Z: SysfsZramApi>(
     }
 }
 
+/// Whether this device has a backing device with compressed writeback enabled.
+pub fn is_zram_compressed_writeback_active<Z: SysfsZramApi>(zram: &Z) -> bool {
+    matches!(get_zram_writeback_status(zram), Ok(ZramWritebackStatus::Activated))
+        && zram.read_compressed_writeback().is_ok_and(|value| value.trim() == "1")
+}
+
 /// The parameters for zram writeback that can vary per zram device.
 pub struct PerDeviceParams {
     /// Whether writeback huge and idle pages or not.

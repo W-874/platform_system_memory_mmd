@@ -258,6 +258,74 @@ pub fn adjust_writeback_device_size(
 mod tests {
     use super::*;
 
+    use std::fs;
+    use std::time::Duration;
+
+    use crate::os::MeminfoApiImpl;
+    use crate::suspend_history::SuspendHistory;
+    use crate::time::BootTime;
+
+    #[test]
+    fn zram_protocol_recompression_without_backing_device() {
+        let root = tempfile::tempdir().unwrap();
+        let zram = SysfsZramApiImpl { idx: 0, root_path: root.path().to_path_buf() };
+        let backing = root.path().join("backing_dev");
+        let compressed = root.path().join("compressed_writeback");
+        fs::write(&backing, "none\n").unwrap();
+        fs::write(&compressed, "1\n").unwrap();
+        assert_eq!(
+            writeback::get_zram_writeback_status(&zram).unwrap(),
+            writeback::ZramWritebackStatus::NotConfigured,
+        );
+        assert!(!writeback::is_zram_compressed_writeback_active(&zram));
+
+        let algorithm = root.path().join("recomp_algorithm");
+        fs::write(&algorithm, "").unwrap();
+        assert_eq!(
+            recompression::get_zram_recompression_status(&zram).unwrap(),
+            recompression::ZramRecompressionStatus::NotConfigured,
+        );
+        fs::write(&algorithm, "#1: lzo lz4 [zstd]\n").unwrap();
+        assert_eq!(
+            recompression::get_zram_recompression_status(&zram).unwrap(),
+            recompression::ZramRecompressionStatus::Activated,
+        );
+
+        let age = Duration::from_secs(7200);
+        let params = recompression::Params {
+            min_idle: age,
+            max_idle: age,
+            huge: false,
+            ..Default::default()
+        };
+        let marker = idle::TrackedIdleMarker::<SysfsZramApiImpl>::new();
+        let history = SuspendHistory::new();
+        let mut policy = recompression::ZramRecompression::new();
+        let now = BootTime::from_duration(Duration::from_secs(14400));
+        policy
+            .mark_and_recompress::<_, MeminfoApiImpl>(&zram, &params, &history, &marker, now)
+            .unwrap();
+        let idle = root.path().join("idle");
+        let trigger = root.path().join("recompress");
+        assert_eq!(fs::read_to_string(&idle).unwrap(), "7200");
+        assert_eq!(fs::read_to_string(&trigger).unwrap(), "type=idle threshold=1024");
+
+        // Neither sysfs write should be attempted during backoff.
+        fs::remove_file(&idle).unwrap();
+        fs::remove_file(&trigger).unwrap();
+        assert!(matches!(
+            policy.mark_and_recompress::<_, MeminfoApiImpl>(&zram, &params, &history, &marker, now),
+            Err(recompression::Error::BackoffTime),
+        ));
+        assert!(!idle.exists());
+        assert!(!trigger.exists());
+
+        fs::write(&backing, "/dev/block/loop0\n").unwrap();
+        assert!(writeback::is_zram_compressed_writeback_active(&zram));
+        fs::write(&compressed, "0\n").unwrap();
+        assert!(!writeback::is_zram_compressed_writeback_active(&zram));
+    }
+
     const MIB: u64 = 1 << 20;
     const GIB: u64 = 1 << 30;
     const DEFAULT_BLOCK_SIZE: u64 = 4096;
